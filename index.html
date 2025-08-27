@@ -1,0 +1,272 @@
+﻿<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>강남면허시험장 QR 안내</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+        // Firebase SDK 라이브러리 가져오기
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, increment, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase 초기화 설정
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // Firebase 앱 및 서비스 초기화
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        // 페이지 로드 시 방문 횟수 업데이트
+        async function updateScanCount() {
+            try {
+                // 사용자 익명 인증
+                const initialToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+                if (initialToken) {
+                    await signInWithCustomToken(auth, initialToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                const userId = auth.currentUser?.uid || 'anonymous';
+                const countDocRef = doc(db, `artifacts/${appId}/public/data/page_visits`, 'qr_scans');
+
+                // 페이지 방문 횟수 증가
+                await setDoc(countDocRef, { scanCount: increment(1) }, { merge: true });
+
+            } catch (error) {
+                console.error("페이지 방문 카운트 업데이트 중 오류 발생:", error);
+            }
+        }
+
+        // 페이지가 완전히 로드되면 함수 실행
+        window.onload = updateScanCount;
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+    <div class="w-full max-w-xl mx-auto bg-white rounded-xl shadow-lg p-6 md:p-8 space-y-6">
+        <!-- Header -->
+        <header class="text-center mb-6">
+            <h1 id="header-title" class="text-2xl md:text-3xl font-bold text-gray-800">운전면허시험장 안내</h1>
+            <p id="header-subtitle" class="text-sm text-gray-500 mt-1">원하는 항목을 선택하세요</p>
+            <!-- QR 스캔 횟수 표시 (관리자만 볼 수 있도록 동적으로 추가) -->
+        </header>
+
+        <!-- Back Button -->
+        <button id="back-button" class="hidden w-full py-2 px-4 rounded-lg bg-gray-200 text-gray-700 font-semibold mb-4 transition-colors hover:bg-gray-300">
+            ← 뒤로가기
+        </button>
+
+        <!-- Menu Container -->
+        <div id="menu-container" class="space-y-3">
+            <!-- Menu items will be rendered here by JavaScript -->
+        </div>
+    </div>
+
+    <script>
+        // 이 부분은 기존 안내 페이지 데이터와 로직입니다.
+        const guideData = {
+            "절차 안내": {
+                "1. 1종보통/대형(특수) 적성검사": {
+                    "1종보통": { isDetails: true, text: "1종보통 적성검사 절차는 다음과 같습니다.\n1. 1층 안내 창구에서 국가 건강검진 내역 조회\n2. 번호표 뽑고 대기\n3. 1층 창구 접수" },
+                    "1종 대형(특수)": { isDetails: true, text: "1종 대형/특수 적성검사 절차는 다음과 같습니다.\n1. 1층 안내창구에서 신체검사 서식 수령\n2. 지하 신체검사실에서 신체검사\n3. 1층 번호표 뽑고 대기\n4. 창구 접수" }
+                },
+                "2. 2종보통 갱신": {
+                    "만 70세 미만": { isDetails: true, text: "2종보통 갱신 절차는 다음과 같습니다:\n1. 1층 번호표 뽑고 대기\n2. 1층 창구 접수" },
+                    "만 70세 이상": { isDetails: true, text: "2종보통 갱신(만 70세 이상) 절차는 다음과 같습니다:\n1. 1층 안내창구에서 국가 건강검진 내역 조회\n2. 1층 번호표 뽑고 대기\n3. 1층 창구 접수" }
+                },
+                "3. 만 75세 이상 고령운전자 적성검사": {
+                    isDetails: true,
+                    text: "치매 검사와 고령운전자 교육을 모두 완료 후 1층 창구에서 접수합니다.\n(한가지라도 미완료 시 접수 불가합니다.)"
+                },
+                "4. 재발급(분실 등)": {
+                    isDetails: true,
+                    text: "1층 번호표 뽑고 대기 후 신분증을 창구에 제출하세요"
+                }
+            },
+            "위치 안내": {
+                "1. 신체검사장": {
+                    isDetails: true,
+                    text: "지하 1층에 위치합니다. 계단 또는 엘레베이터를 이용하세요.",
+                    image: "https://github.com/llljw0921-hub/QR-guide/shinche"
+                },
+                "2. 기능/도로주행 교양장": {
+                    isDetails: true,
+                    text: "본관 뒤에 위치합니다. 본관 옆의 작은 샛길을 따라 이동하세요.",
+                    image: "https://github.com/llljw0921-hub/QR-guide/gyoyang"
+                },
+                "3. 고령운전자 교육장": {
+                    isDetails: true,
+                    text: "4층에 위치합니다. 1층 엘레베이터를 이용해 이동하세요.",
+                    image: "https://github.com/llljw0921-hub/QR-guide/oldmen"
+                },
+                "4. 인쇄용 PC": {
+                    isDetails: true,
+                    text: "2층 사진실 옆에 위치합니다.",
+                    image: "https://github.com/llljw0921-hub/QR-guide/pc"
+                }
+            },
+            "기타 안내": {
+                "1. 영문면허증": {
+                    isDetails: true,
+                    text: "국제 운전면허증 없이 정해진 69개국에서 운전 가능합니다. 운전 가능한 국가 및 자세한 조건은 출국 전 해당 국가 대사관에 문의하세요."
+                },
+                "2. 모바일면허증": {
+                    isDetails: true,
+                    text: "'모바일 국가신분증' 어플에 운전면허증을 등록하여 휴대폰에서도 이용할 수 있습니다.\n은행 및 공공기관에서도 이용 가능한 국가 신분증입니다."
+                },
+                "3. 신분증 미지참": {
+                    isDetails: true,
+                    text: "창구에서 지문 확인 요청하세요.\n단, 지문이 확인되지 않을 경우 업무처리가 어렵습니다."
+                },
+                "4. 인터넷 시험 예약": {
+                    isDetails: true,
+                    text: "2층 1번 창구 번호표 없이 방문하세요"
+                },
+                "5. 사진 규정": {
+                    isDetails: true,
+                    text: "3.5X4.5 크기의 여권사진 규격입니다."
+                },
+                "6. 온라인 신청 면허증 수령": {
+                    isDetails: true,
+                    text: "1층 12번 창구 번호표 없이 방문하세요."
+                }
+            }
+        };
+
+        // State variables to manage the current view
+        let currentPath = [];
+        let currentData = guideData;
+        const menuContainer = document.getElementById('menu-container');
+        const backButton = document.getElementById('back-button');
+        const headerTitle = document.getElementById('header-title');
+        const headerSubtitle = document.getElementById('header-subtitle');
+
+        /**
+         * Renders the menu based on the current data path.
+         */
+        function renderMenu() {
+            // Clear previous menu items
+            menuContainer.innerHTML = '';
+            
+            // Check if we are at a details level (isDetails property)
+            if (currentData && typeof currentData === 'object' && currentData.isDetails) {
+                // If it's a detail, display the text and optional image
+                let detailsHtml = `<div class="p-4 bg-white rounded-lg whitespace-pre-wrap leading-relaxed shadow-sm">`;
+                if (currentData.image) {
+                    detailsHtml += `<img src="${currentData.image}" alt="안내 이미지" class="rounded-lg mb-4 w-full h-auto">`;
+                }
+                detailsHtml += `${currentData.text}</div>`;
+                menuContainer.innerHTML = detailsHtml;
+                headerSubtitle.textContent = "상세 정보입니다.";
+            } else if (typeof currentData === 'object' && currentData !== null) {
+                // If it's a menu level (object), create buttons for each key
+                const items = Object.keys(currentData);
+                items.forEach(item => {
+                    const button = document.createElement('button');
+                    button.textContent = item;
+                    button.className = "w-full py-3 px-4 rounded-lg text-lg bg-blue-500 text-white font-semibold shadow-md transition-transform transform hover:scale-105";
+                    
+                    // Add click event listener to navigate to the next level
+                    button.addEventListener('click', () => {
+                        currentPath.push(item);
+                        currentData = currentData[item];
+                        updateView();
+                    });
+                    
+                    menuContainer.appendChild(button);
+                });
+                // Update header text based on the current level
+                if (currentPath.length === 0) {
+                    headerTitle.textContent = "운전면허시험장 안내";
+                    headerSubtitle.textContent = "원하는 항목을 선택하세요";
+                } else {
+                    headerTitle.textContent = currentPath[currentPath.length - 1];
+                    headerSubtitle.textContent = "자세한 내용을 확인하려면 선택하세요";
+                }
+            } else {
+                // Handle cases where there's no data (e.g., end of a path)
+                menuContainer.innerHTML = `<div class="p-4 text-center text-gray-500">더 이상 상세 내용이 없습니다.</div>`;
+                headerSubtitle.textContent = "상세 정보가 없습니다.";
+            }
+            
+            // Show or hide the back button
+            if (currentPath.length > 0) {
+                backButton.classList.remove('hidden');
+            } else {
+                backButton.classList.add('hidden');
+            }
+        }
+        
+        /**
+         * Updates the entire view, including back button logic and rendering.
+         */
+        function updateView() {
+            renderMenu();
+        }
+
+        /**
+         * Navigates back to the previous menu level.
+         */
+        function goBack() {
+            if (currentPath.length > 0) {
+                currentPath.pop();
+                currentData = guideData; // Reset to the top level
+                // Re-navigate down the path to restore the correct state
+                currentPath.forEach(pathItem => {
+                    currentData = currentData[pathItem];
+                });
+                updateView();
+            }
+        }
+        
+        // Add event listener to the back button
+        backButton.addEventListener('click', goBack);
+        
+        // Initial render
+        updateView();
+
+        // 관리자 모드 확인 및 카운터 표시
+        const params = new URLSearchParams(window.location.search);
+        const isAdmin = params.get('admin') === 'true';
+
+        if (isAdmin) {
+            const initialToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+            if (initialToken) {
+                signInWithCustomToken(auth, initialToken);
+            } else {
+                signInAnonymously(auth);
+            }
+            const countDocRef = doc(db, `artifacts/${appId}/public/data/page_visits`, 'qr_scans');
+            
+            // 카운터 표시를 위한 div 생성
+            const counterDiv = document.createElement('div');
+            counterDiv.id = 'scan-counter';
+            counterDiv.className = 'mt-2 text-sm font-semibold text-blue-600';
+            counterDiv.textContent = '총 스캔 횟수: 0회';
+
+            const header = document.querySelector('header');
+            if (header) {
+                header.appendChild(counterDiv);
+            }
+            
+            // 실시간으로 방문 횟수 업데이트
+            onSnapshot(countDocRef, (docSnap) => {
+                const count = docSnap.exists() ? docSnap.data().scanCount : 0;
+                counterDiv.textContent = `총 스캔 횟수: ${count}회`;
+            });
+        }
+    </script>
+</body>
+</html>
